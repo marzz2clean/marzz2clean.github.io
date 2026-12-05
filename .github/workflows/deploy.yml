@@ -1,0 +1,52 @@
+name: Build site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the built Webleste site
+        run: |
+          curl -fsSL -o wl.tar.zst https://github.com/MercuryWorkshop/celeste-wasm/releases/download/latest/webleste-loader.tar.zst
+          mkdir dist
+          tar --zstd -xf wl.tar.zst -C dist
+          du -sh dist
+
+      - name: Add the isolation helper and the Strawberry Jam button
+        run: |
+          curl -fsSL -o dist/coi-serviceworker.js https://unpkg.com/coi-serviceworker@0.1.7/coi-serviceworker.js
+          cp sj-button.js dist/sj-button.js
+          sed -i '/a\.r58playz\.dev/d; /rel="canonical"/d' dist/index.html
+          sed -i 's#<head>#<head>\n\t\t<script src="coi-serviceworker.js"></script>#' dist/index.html
+          sed -i 's#</body>#\t<script src="sj-button.js"></script>\n\t</body>#' dist/index.html
+          touch dist/.nojekyll
+          grep -n -E 'coi-serviceworker|sj-button' dist/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
